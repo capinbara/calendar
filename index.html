@@ -1,0 +1,1848 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>โปรแกรมปฏิทินนัดหมายคนไข้ (ออนไลน์)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      font-family: 'IBM Plex Sans Thai', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body {
+      background-color: #f3f7fa;
+      color: #0f172a;
+    }
+
+    /* Subtle scrollbar for schedule & modals */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    .calendar-cell {
+      min-height: 108px;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    @media (max-width: 640px) {
+      .calendar-cell {
+        min-height: 82px;
+      }
+    }
+
+    .calendar-cell:hover {
+      background-color: #f0f9ff;
+      border-color: #7dd3fc;
+    }
+
+    .calendar-cell.selected {
+      background-color: #e0f2fe;
+      border-color: #0284c7;
+      box-shadow: inset 0 0 0 1px #0284c7;
+    }
+
+    .calendar-cell.today-cell {
+      background-color: #f8fafc;
+    }
+
+    .calendar-cell.today-cell.selected {
+      background-color: #e0f2fe;
+    }
+
+    .modal-backdrop {
+      backdrop-filter: blur(3px);
+      background-color: rgba(15, 23, 42, 0.48);
+    }
+
+    @keyframes toastSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .toast-anim {
+      animation: toastSlideIn 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Top Header Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Title & Online Badge -->
+        <div class="flex items-start sm:items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-sky-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 14v4m-2-2h4" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                โปรแกรมปฏิทินนัดหมายคนไข้ (ออนไลน์)
+              </h1>
+              <span id="onlineStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                <span id="onlineStatusDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                <span id="onlineStatusText">กำลังเชื่อมต่อออนไลน์...</span>
+              </span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+              ห้องคลินิก: <span id="headerRoomCode" class="font-semibold text-sky-700">CLINIC-MAIN</span>
+              <span class="mx-1.5 text-slate-300">|</span>
+              <span id="headerAccountLabel" class="text-slate-600">โหมดห้องร่วมออนไลน์</span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Action Controls -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="btnOpenAddModal"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.99] text-white text-sm font-semibold shadow-sm transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            ลงนัดคนไข้
+          </button>
+
+          <button
+            id="btnOpenRoomModal"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium transition cursor-pointer"
+          >
+            <svg class="w-4 h-4 text-sky-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+            </svg>
+            ห้องออนไลน์ / บัญชี
+          </button>
+
+          <button
+            id="btnOpenQuotaModal"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium transition cursor-pointer"
+          >
+            <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            ตั้งค่าโควตา
+          </button>
+
+          <button
+            id="btnOpenHostGuideModal"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-sm font-medium transition cursor-pointer"
+          >
+            <svg class="w-4 h-4 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+            </svg>
+            วิธีอัปขึ้นเว็บออนไลน์
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Online Hosting Notice Banner -->
+    <div class="bg-gradient-to-r from-sky-50 via-white to-emerald-50 border border-sky-200/80 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+      <div class="flex items-start sm:items-center gap-2.5 text-xs sm:text-sm text-slate-700">
+        <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-sky-100 text-sky-700 font-bold shrink-0 mt-0.5 sm:mt-0">i</span>
+        <p>
+          <strong class="text-slate-900">ใช้งานออนไลน์ข้ามเครื่องได้ทันที:</strong>
+          ข้อมูลนัดหมายและโควตารายวันซิงค์ผ่านฐานข้อมูลออนไลน์อัตโนมัติตาม <strong class="text-sky-700">รหัสห้องคลินิก</strong> และสำรองไว้ในเครื่องด้วย
+          หากต้องการเปิดใช้งานผ่านลิงก์เว็บไซต์ถาวรทุกเครื่อง ให้เผยแพร่ไฟล์นี้บน GitHub Pages, Netlify, Vercel หรือ Firebase Hosting
+        </p>
+      </div>
+      <button
+        id="btnBannerHostGuide"
+        type="button"
+        class="text-xs font-semibold text-sky-700 hover:text-sky-900 underline underline-offset-2 shrink-0 self-start sm:self-center cursor-pointer"
+      >
+        ดูวิธีเผยแพร่ลิงก์ถาวร →
+      </button>
+    </div>
+
+    <!-- Primary Layout: Left/Center Calendar (8 cols) + Right Selected Day Schedule & Quotas (4 cols) -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <!-- Calendar Card -->
+      <section class="xl:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <!-- Month Navigation Header -->
+        <div class="px-4 sm:px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="monthTitle" class="text-lg sm:text-xl font-bold text-slate-900">ธันวาคม 2569</h2>
+            <p class="text-xs text-slate-500 mt-0.5">คลิกเลือกวันที่เพื่อดูรายการนัดและตรวจสอบโควตาคงเหลือ</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button
+              id="btnPrevMonth"
+              type="button"
+              class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+              title="เดือนก่อนหน้า"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <button
+              id="btnToday"
+              type="button"
+              class="px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs sm:text-sm font-semibold transition cursor-pointer"
+            >
+              วันนี้
+            </button>
+            <button
+              id="btnNextMonth"
+              type="button"
+              class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+              title="เดือนถัดไป"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Legend Bar -->
+        <div class="px-4 sm:px-5 py-2.5 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+          <span class="text-slate-500 font-medium">ประเภทคนไข้:</span>
+          <span class="inline-flex items-center gap-1.5 text-slate-700">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+            คนไข้ในเวลา (สูงสุด <strong id="legendInHours">15</strong>)
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-slate-700">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+            คนไข้นอกเวลา (สูงสุด <strong id="legendAfterHours">6</strong>)
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-slate-700">
+            <span class="w-2.5 h-2.5 rounded-full bg-violet-500"></span>
+            คนไข้ฝึก (สูงสุด <strong id="legendTraining">3</strong>)
+          </span>
+        </div>
+
+        <!-- Weekday Headers -->
+        <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center text-xs font-semibold text-slate-600 py-2">
+          <div class="text-rose-600">อา.</div>
+          <div>จ.</div>
+          <div>อ.</div>
+          <div>พ.</div>
+          <div>พฤ.</div>
+          <div>ศ.</div>
+          <div class="text-sky-600">ส.</div>
+        </div>
+
+        <!-- Calendar Days Grid -->
+        <div id="calendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-200 bg-white">
+          <!-- Rendered by JS -->
+        </div>
+      </section>
+
+      <!-- Selected Day Schedule & Quota Panel -->
+      <aside class="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <!-- Selected Date Header -->
+        <div class="p-4 sm:p-5 border-b border-slate-200 bg-gradient-to-br from-sky-50/70 to-white">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <span class="text-xs font-semibold uppercase tracking-wider text-sky-700 bg-sky-100 px-2.5 py-0.5 rounded-full">
+                ตารางนัดหมายรายวัน
+              </span>
+              <h3 id="selectedDateHeading" class="text-lg font-bold text-slate-900 mt-2">
+                วันศุกร์ที่ 4 ธันวาคม 2569
+              </h3>
+              <p id="selectedDateSummary" class="text-xs text-slate-500 mt-0.5">
+                รวมทั้งหมด 0 รายการ
+              </p>
+            </div>
+            <button
+              id="btnQuickAddForSelectedDay"
+              type="button"
+              class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition shrink-0 cursor-pointer"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              เพิ่มนัดวันนี้
+            </button>
+          </div>
+
+          <!-- Daily Quota Progress Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-4">
+            <!-- In-Hours -->
+            <div class="bg-white rounded-xl border border-emerald-200/90 p-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-emerald-800">ในเวลา</span>
+                <span id="quotaTextInHours" class="font-bold text-emerald-700">0 / 15</span>
+              </div>
+              <div class="w-full h-2 bg-emerald-100 rounded-full overflow-hidden mt-2">
+                <div id="quotaBarInHours" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <p id="quotaRemainInHours" class="text-[11px] text-slate-500 mt-1.5">เหลืออีก 15 คน</p>
+            </div>
+
+            <!-- After-Hours -->
+            <div class="bg-white rounded-xl border border-amber-200/90 p-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-amber-800">นอกเวลา</span>
+                <span id="quotaTextAfterHours" class="font-bold text-amber-700">0 / 6</span>
+              </div>
+              <div class="w-full h-2 bg-amber-100 rounded-full overflow-hidden mt-2">
+                <div id="quotaBarAfterHours" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <p id="quotaRemainAfterHours" class="text-[11px] text-slate-500 mt-1.5">เหลืออีก 6 คน</p>
+            </div>
+
+            <!-- Training -->
+            <div class="bg-white rounded-xl border border-violet-200/90 p-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-violet-800">คนไข้ฝึก</span>
+                <span id="quotaTextTraining" class="font-bold text-violet-700">0 / 3</span>
+              </div>
+              <div class="w-full h-2 bg-violet-100 rounded-full overflow-hidden mt-2">
+                <div id="quotaBarTraining" class="h-full bg-violet-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <p id="quotaRemainTraining" class="text-[11px] text-slate-500 mt-1.5">เหลืออีก 3 คน</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter Tabs for Selected Day -->
+        <div class="px-4 sm:px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto">
+          <button type="button" data-filter="ALL" class="day-filter-btn px-3 py-1 rounded-lg text-xs font-semibold bg-sky-600 text-white cursor-pointer">
+            ทั้งหมด
+          </button>
+          <button type="button" data-filter="in_hours" class="day-filter-btn px-3 py-1 rounded-lg text-xs font-medium bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 cursor-pointer">
+            คนไข้ในเวลา
+          </button>
+          <button type="button" data-filter="after_hours" class="day-filter-btn px-3 py-1 rounded-lg text-xs font-medium bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 cursor-pointer">
+            คนไข้นอกเวลา
+          </button>
+          <button type="button" data-filter="training" class="day-filter-btn px-3 py-1 rounded-lg text-xs font-medium bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 cursor-pointer">
+            คนไข้ฝึก
+          </button>
+        </div>
+
+        <!-- Appointments List for Selected Day -->
+        <div id="dayAppointmentsList" class="p-4 sm:p-5 space-y-3 max-h-[540px] overflow-y-auto">
+          <!-- Rendered by JS -->
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Add / Edit Appointment Modal -->
+  <div id="appointmentModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 id="appointmentModalTitle" class="text-base sm:text-lg font-bold text-slate-900">ลงนัดคนไข้ใหม่</h3>
+        <button id="btnCloseAppointmentModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="appointmentForm" class="p-5 space-y-4">
+        <input type="hidden" id="editingAppointmentId" value="" />
+
+        <!-- Quota Warning Alert inside Modal -->
+        <div id="modalQuotaAlert" class="hidden rounded-xl p-3 text-xs sm:text-sm bg-rose-50 border border-rose-200 text-rose-800 font-medium"></div>
+
+        <!-- Patient Name (Required) -->
+        <div>
+          <label for="patientName" class="block text-sm font-semibold text-slate-800 mb-1">
+            ชื่อคนไข้ <span class="text-rose-600">*</span>
+          </label>
+          <input
+            id="patientName"
+            name="patientName"
+            type="text"
+            required
+            placeholder="กรอกชื่อ-นามสกุล คนไข้"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 outline-none text-sm transition"
+          />
+        </div>
+
+        <!-- Phone Number (Optional) -->
+        <div>
+          <label for="patientPhone" class="block text-sm font-semibold text-slate-800 mb-1">
+            เบอร์โทรศัพท์ <span class="text-xs font-normal text-slate-400">(ไม่บังคับกรอก)</span>
+          </label>
+          <input
+            id="patientPhone"
+            name="patientPhone"
+            type="tel"
+            placeholder="เช่น 081-234-5678 (เว้นว่างได้)"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 outline-none text-sm transition"
+          />
+        </div>
+
+        <!-- Date & Time Row -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label for="appointmentDate" class="block text-sm font-semibold text-slate-800 mb-1">
+              วันที่นัด <span class="text-rose-600">*</span>
+            </label>
+            <input
+              id="appointmentDate"
+              name="appointmentDate"
+              type="date"
+              required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 outline-none text-sm transition"
+            />
+          </div>
+
+          <div>
+            <label for="appointmentTime" class="block text-sm font-semibold text-slate-800 mb-1">
+              เวลานัด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span>
+            </label>
+            <input
+              id="appointmentTime"
+              name="appointmentTime"
+              type="time"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 outline-none text-sm transition"
+            />
+          </div>
+        </div>
+
+        <!-- Appointment Type -->
+        <div>
+          <label class="block text-sm font-semibold text-slate-800 mb-1.5">
+            ประเภทคนไข้ <span class="text-rose-600">*</span>
+          </label>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <label class="relative flex flex-col p-3 rounded-xl border border-slate-200 hover:border-emerald-400 cursor-pointer transition has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50/70">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-semibold text-emerald-900">คนไข้ในเวลา</span>
+                <input type="radio" name="appointmentType" value="in_hours" checked class="text-emerald-600 focus:ring-emerald-500" />
+              </div>
+              <span id="typeHintInHours" class="text-[11px] text-emerald-700 mt-1">เหลือ 15 / 15</span>
+            </label>
+
+            <label class="relative flex flex-col p-3 rounded-xl border border-slate-200 hover:border-amber-400 cursor-pointer transition has-[:checked]:border-amber-600 has-[:checked]:bg-amber-50/70">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-semibold text-amber-900">คนไข้นอกเวลา</span>
+                <input type="radio" name="appointmentType" value="after_hours" class="text-amber-600 focus:ring-amber-500" />
+              </div>
+              <span id="typeHintAfterHours" class="text-[11px] text-amber-700 mt-1">เหลือ 6 / 6</span>
+            </label>
+
+            <label class="relative flex flex-col p-3 rounded-xl border border-slate-200 hover:border-violet-400 cursor-pointer transition has-[:checked]:border-violet-600 has-[:checked]:bg-violet-50/70">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-semibold text-violet-900">คนไข้ฝึก</span>
+                <input type="radio" name="appointmentType" value="training" class="text-violet-600 focus:ring-violet-500" />
+              </div>
+              <span id="typeHintTraining" class="text-[11px] text-violet-700 mt-1">เหลือ 3 / 3</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Note (Optional) -->
+        <div>
+          <label for="appointmentNote" class="block text-sm font-semibold text-slate-800 mb-1">
+            หมายเหตุ / หัตถการ <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span>
+          </label>
+          <textarea
+            id="appointmentNote"
+            name="appointmentNote"
+            rows="2"
+            placeholder="เช่น นัดตรวจติดตามอาการ, ทำฟัน, เตรียมเอกสาร..."
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-sky-500 focus:ring-2 focus:ring-sky-200 outline-none text-sm transition resize-none"
+          ></textarea>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+          <button
+            id="btnCancelAppointmentModal"
+            type="button"
+            class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-medium transition cursor-pointer"
+          >
+            ยกเลิก
+          </button>
+          <button
+            id="btnSaveAppointment"
+            type="submit"
+            class="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer"
+          >
+            บันทึกนัดหมาย
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quota Settings Modal -->
+  <div id="quotaModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-slate-900">ตั้งค่าโควตาคนไข้ต่อวัน</h3>
+          <p class="text-xs text-slate-500">ปรับจำนวนสูงสุดได้ตามความพร้อมของคลินิกในแต่ละวัน</p>
+        </div>
+        <button id="btnCloseQuotaModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="quotaForm" class="p-5 space-y-4">
+        <div>
+          <label for="quotaLimitInHours" class="block text-sm font-semibold text-emerald-900 mb-1">
+            คนไข้ในเวลา (ค่าเริ่มต้น 15 คน/วัน)
+          </label>
+          <input
+            id="quotaLimitInHours"
+            type="number"
+            min="0"
+            max="200"
+            required
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm font-semibold"
+          />
+        </div>
+
+        <div>
+          <label for="quotaLimitAfterHours" class="block text-sm font-semibold text-amber-900 mb-1">
+            คนไข้นอกเวลา (ค่าเริ่มต้น 6 คน/วัน)
+          </label>
+          <input
+            id="quotaLimitAfterHours"
+            type="number"
+            min="0"
+            max="200"
+            required
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-amber-500 focus:ring-2 focus:ring-amber-200 outline-none text-sm font-semibold"
+          />
+        </div>
+
+        <div>
+          <label for="quotaLimitTraining" class="block text-sm font-semibold text-violet-900 mb-1">
+            คนไข้ฝึก (ค่าเริ่มต้น 3 คน/วัน)
+          </label>
+          <input
+            id="quotaLimitTraining"
+            type="number"
+            min="0"
+            max="200"
+            required
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-violet-500 focus:ring-2 focus:ring-violet-200 outline-none text-sm font-semibold"
+          />
+        </div>
+
+        <div class="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
+          <button
+            id="btnResetDefaultQuota"
+            type="button"
+            class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+          >
+            คืนค่าเริ่มต้น (15 / 6 / 3)
+          </button>
+          <div class="flex items-center gap-2">
+            <button
+              id="btnCancelQuotaModal"
+              type="button"
+              class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-medium transition cursor-pointer"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="submit"
+              class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer"
+            >
+              บันทึกโควตา
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Online Room & Optional Account Modal -->
+  <div id="roomModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-slate-900">การเชื่อมต่อออนไลน์ข้ามเครื่อง</h3>
+          <p class="text-xs text-slate-500">ใช้รหัสห้องคลินิกเดียวกันเพื่อให้คอมพิวเตอร์หลายเครื่องเห็นข้อมูลตรงกัน</p>
+        </div>
+        <button id="btnCloseRoomModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-5 overflow-y-auto">
+        <!-- Clinic Room Code Box -->
+        <div class="p-4 rounded-xl bg-sky-50/80 border border-sky-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <label for="roomCodeInput" class="text-sm font-bold text-sky-950">
+              รหัสห้องคลินิก (Clinic Room Code)
+            </label>
+            <span class="text-[11px] font-semibold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-full">
+              ซิงค์แบบเรียลไทม์
+            </span>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            กรอกรหัสห้องเดียวกันบนทุกเครื่องที่ใช้งาน เช่น <code class="px-1.5 py-0.5 bg-white rounded border border-sky-200 text-sky-800 font-semibold">DENTAL-ROOM-1</code>
+            เมื่อเปิดเบราว์เซอร์ใหม่หรือย้ายเครื่อง ข้อมูลจะดึงจากระบบออนไลน์และอัปเดตทันที
+          </p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input
+              id="roomCodeInput"
+              type="text"
+              placeholder="เช่น CLINIC-MAIN"
+              class="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-sky-300 focus:border-sky-600 focus:ring-2 focus:ring-sky-200 outline-none text-sm font-semibold uppercase"
+            />
+            <button
+              id="btnApplyRoomCode"
+              type="button"
+              class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition shrink-0 cursor-pointer"
+            >
+              เชื่อมต่อห้องนี้
+            </button>
+          </div>
+        </div>
+
+        <!-- Optional Account Sign-In -->
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">เข้าสู่ระบบด้วยอีเมล (ไม่บังคับ)</h4>
+              <p class="text-xs text-slate-500">
+                ใช้งานแบบรหัสห้องได้ทันทีโดยไม่ต้องสมัครสมาชิก หรือเข้าสู่ระบบอีเมลเพื่อยืนยันตัวตนเพิ่มเติม
+              </p>
+            </div>
+          </div>
+
+          <div id="authSignedOutBox" class="space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <input
+                id="authEmailInput"
+                type="email"
+                placeholder="อีเมล เช่น clinic@example.com"
+                class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm outline-none focus:border-sky-500"
+              />
+              <input
+                id="authPasswordInput"
+                type="password"
+                placeholder="รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)"
+                class="px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm outline-none focus:border-sky-500"
+              />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button
+                id="btnSignInEmail"
+                type="button"
+                class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+              >
+                เข้าสู่ระบบอีเมล
+              </button>
+              <button
+                id="btnRegisterEmail"
+                type="button"
+                class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs sm:text-sm font-semibold transition cursor-pointer"
+              >
+                สมัครบัญชีใหม่
+              </button>
+            </div>
+          </div>
+
+          <div id="authSignedInBox" class="hidden items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+            <div class="text-xs sm:text-sm text-emerald-950">
+              เข้าสู่ระบบแล้ว: <strong id="signedInEmailText" class="font-bold"></strong>
+            </div>
+            <button
+              id="btnSignOutEmail"
+              type="button"
+              class="px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold transition shrink-0 cursor-pointer"
+            >
+              ออกจากระบบ
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button
+          id="btnDoneRoomModal"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold transition cursor-pointer"
+        >
+          ปิดหน้าต่าง
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hosting Guide Modal -->
+  <div id="hostGuideModal" class="fixed inset-0 z-50 hidden modal-backdrop items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-emerald-50/70">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-slate-900">วิธีเผยแพร่เป็นเว็บไซต์ออนไลน์ถาวร</h3>
+          <p class="text-xs text-slate-600">เพื่อให้เปิดใช้งานผ่านลิงก์เดียวกันได้ทุกเครื่อง ทุกที่ ทุกเวลา</p>
+        </div>
+        <button id="btnCloseHostGuideModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto text-sm text-slate-700 leading-relaxed">
+        <p>
+          แอปนี้ถูกสร้างเป็นไฟล์ HTML เดี่ยวที่ทำงานได้ทันที และเชื่อมกับฐานข้อมูลออนไลน์เพื่อซิงค์ข้อมูลข้ามเครื่อง
+          หากต้องการให้มี <strong>URL เว็บไซต์ถาวร</strong> สำหรับเปิดบนคอมพิวเตอร์หลายเครื่องโดยไม่ต้องส่งไฟล์ไปมา สามารถเลือกวิธีที่สะดวกได้ดังนี้:
+        </p>
+
+        <div class="space-y-2.5">
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+            <h4 class="font-bold text-slate-900">1. Netlify Drop / Vercel (ง่ายและเร็วที่สุด)</h4>
+            <p class="text-xs sm:text-sm text-slate-600 mt-1">
+              ตั้งชื่อไฟล์เป็น <code class="px-1.5 py-0.5 bg-white rounded border">index.html</code> แล้วลากวางไฟล์ลงบน Netlify Drop หรืออัปโหลดขึ้น Vercel จะได้ลิงก์เว็บไซต์ออนไลน์ทันที
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+            <h4 class="font-bold text-slate-900">2. GitHub Pages</h4>
+            <p class="text-xs sm:text-sm text-slate-600 mt-1">
+              สร้าง Repository บน GitHub อัปโหลดไฟล์ <code class="px-1.5 py-0.5 bg-white rounded border">index.html</code> แล้วเปิดใช้งาน Pages ในเมนู Settings จะได้ลิงก์ <code class="text-sky-700">https://ชื่อผู้ใช้.github.io/ชื่อโปรเจกต์/</code>
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+            <h4 class="font-bold text-slate-900">3. Firebase Hosting</h4>
+            <p class="text-xs sm:text-sm text-slate-600 mt-1">
+              เหมาะสำหรับคลินิกที่ต้องการโฮสต์บนโครงสร้างเดียวกับฐานข้อมูล ใช้คำสั่ง <code class="px-1.5 py-0.5 bg-white rounded border">firebase deploy</code> เพื่อเผยแพร่เป็นลิงก์ออนไลน์ถาวร
+            </p>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-900">
+          <strong>เคล็ดลับการใช้งานหลายเครื่อง:</strong> หลังจากเปิดลิงก์ออนไลน์บนทุกเครื่องแล้ว ให้ตั้ง <strong>รหัสห้องคลินิก</strong> ให้ตรงกันทุกเครื่อง ข้อมูลนัดหมายและโควตาจะซิงค์ถึงกันอัตโนมัติ
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button
+          id="btnCloseHostGuideFooter"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition cursor-pointer"
+        >
+          เข้าใจแล้ว
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Firebase & Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      deleteDoc,
+      collection,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // Constants & Default State
+    // =========================================================================
+    const DEFAULT_QUOTAS = {
+      in_hours: 15,
+      after_hours: 6,
+      training: 3
+    };
+
+    const TYPE_META = {
+      in_hours: {
+        label: "คนไข้ในเวลา",
+        shortLabel: "ในเวลา",
+        badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-200",
+        dotClass: "bg-emerald-500",
+        quotaKey: "in_hours"
+      },
+      after_hours: {
+        label: "คนไข้นอกเวลา",
+        shortLabel: "นอกเวลา",
+        badgeClass: "bg-amber-100 text-amber-800 border-amber-200",
+        dotClass: "bg-amber-500",
+        quotaKey: "after_hours"
+      },
+      training: {
+        label: "คนไข้ฝึก",
+        shortLabel: "ฝึก",
+        badgeClass: "bg-violet-100 text-violet-800 border-violet-200",
+        dotClass: "bg-violet-500",
+        quotaKey: "training"
+      }
+    };
+
+    const THAI_MONTHS = [
+      "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+      "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"
+    ];
+
+    const THAI_WEEKDAYS_FULL = [
+      "วันอาทิตย์", "วันจันทร์", "วันอังคาร", "วันพุธ", "วันพฤหัสบดี", "วันศุกร์", "วันเสาร์"
+    ];
+
+    const LOCAL_ROOM_KEY = "patient_calendar_active_room_v1";
+    const localCacheKey = (room) => `patient_calendar_cache_${room}_v1`;
+
+    // =========================================================================
+    // Application State
+    // =========================================================================
+    const todayDate = new Date();
+    const state = {
+      viewYear: todayDate.getFullYear(),
+      viewMonth: todayDate.getMonth(), // 0-indexed
+      selectedDateStr: formatDateKey(todayDate),
+      dayFilter: "ALL",
+      roomCode: loadSavedRoomCode(),
+      quotas: { ...DEFAULT_QUOTAS },
+      appointments: [],
+      user: null,
+      cloudReady: false,
+      unsubscribeAppts: null,
+      unsubscribeQuotas: null
+    };
+
+    // =========================================================================
+    // Date & Formatting Helpers
+    // =========================================================================
+    function formatDateKey(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseDateKey(dateStr) {
+      const parts = String(dateStr || "").split("-");
+      if (parts.length !== 3) return new Date();
+      const y = Number(parts[0]);
+      const m = Number(parts[1]) - 1;
+      const d = Number(parts[2]);
+      return new Date(y, m, d);
+    }
+
+    function formatThaiFullDate(dateStr) {
+      const d = parseDateKey(dateStr);
+      const weekday = THAI_WEEKDAYS_FULL[d.getDay()];
+      const day = d.getDate();
+      const month = THAI_MONTHS[d.getMonth()];
+      const buddhistYear = d.getFullYear() + 543;
+      return `${weekday}ที่ ${day} ${month} ${buddhistYear}`;
+    }
+
+    function sanitizeRoomCode(raw) {
+      const cleaned = String(raw || "")
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, "-")
+        .replace(/-+/g, "-")
+        .replace(/^-|-$/g, "");
+      return cleaned || "CLINIC-MAIN";
+    }
+
+    function loadSavedRoomCode() {
+      try {
+        const saved = localStorage.getItem(LOCAL_ROOM_KEY);
+        return sanitizeRoomCode(saved || "CLINIC-MAIN");
+      } catch {
+        return "CLINIC-MAIN";
+      }
+    }
+
+    function saveRoomCodeToLocal(room) {
+      try {
+        localStorage.setItem(LOCAL_ROOM_KEY, room);
+      } catch {
+        // Ignore storage quota/private mode errors
+      }
+    }
+
+    function saveCacheToLocal(room, appointments, quotas) {
+      try {
+        localStorage.setItem(
+          localCacheKey(room),
+          JSON.stringify({
+            appointments,
+            quotas,
+            updatedAt: Date.now()
+          })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    function loadCacheFromLocal(room) {
+      try {
+        const raw = localStorage.getItem(localCacheKey(room));
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch {
+        return null;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // =========================================================================
+    // Toast Notification UI (No browser alert)
+    // =========================================================================
+    function showToast(message, variant = "info") {
+      const container = document.getElementById("toastContainer");
+      const styles = {
+        success: "bg-emerald-900 text-white border-emerald-700",
+        error: "bg-rose-900 text-white border-rose-700",
+        warning: "bg-amber-900 text-white border-amber-700",
+        info: "bg-slate-900 text-white border-slate-700"
+      };
+      const el = document.createElement("div");
+      el.className = `toast-anim px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium pointer-events-auto ${styles[variant] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(6px)";
+        el.style.transition = "all 0.2s ease";
+        setTimeout(() => el.remove(), 220);
+      }, 3200);
+    }
+
+    function setConnectionStatus(mode, customText) {
+      const badge = document.getElementById("onlineStatusBadge");
+      const dot = document.getElementById("onlineStatusDot");
+      const text = document.getElementById("onlineStatusText");
+
+      badge.className = "inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border";
+      dot.className = "w-2 h-2 rounded-full";
+
+      if (mode === "online") {
+        badge.classList.add("bg-emerald-50", "text-emerald-800", "border-emerald-200");
+        dot.classList.add("bg-emerald-500");
+        text.textContent = customText || "ซิงค์ออนไลน์แล้ว";
+      } else if (mode === "offline") {
+        badge.classList.add("bg-rose-50", "text-rose-800", "border-rose-200");
+        dot.classList.add("bg-rose-500");
+        text.textContent = customText || "ออฟไลน์รอซิงค์";
+      } else {
+        badge.classList.add("bg-amber-50", "text-amber-800", "border-amber-200");
+        dot.classList.add("bg-amber-500", "animate-pulse");
+        text.textContent = customText || "กำลังเชื่อมต่อออนไลน์...";
+      }
+    }
+
+    // =========================================================================
+    // Firebase Initialization & Room Sync
+    // =========================================================================
+    const appId = typeof __app_id !== "undefined" && __app_id ? __app_id : "online-patient-calendar";
+    let db = null;
+    let auth = null;
+
+    function getAppointmentsCollectionRef(room) {
+      return collection(db, "artifacts", appId, "public", "data", `clinic_${room}_appointments`);
+    }
+
+    function getQuotaDocRef(room) {
+      return doc(db, "artifacts", appId, "public", "data", `clinic_${room}_settings`, "quotas");
+    }
+
+    function hydrateFromLocalCache(room) {
+      const cached = loadCacheFromLocal(room);
+      if (cached) {
+        state.appointments = Array.isArray(cached.appointments) ? cached.appointments : [];
+        state.quotas = {
+          ...DEFAULT_QUOTAS,
+          ...(cached.quotas || {})
+        };
+      } else {
+        state.appointments = [];
+        state.quotas = { ...DEFAULT_QUOTAS };
+      }
+      renderAll();
+    }
+
+    function subscribeToRoom(room) {
+      if (typeof state.unsubscribeAppts === "function") {
+        state.unsubscribeAppts();
+        state.unsubscribeAppts = null;
+      }
+      if (typeof state.unsubscribeQuotas === "function") {
+        state.unsubscribeQuotas();
+        state.unsubscribeQuotas = null;
+      }
+
+      const cleanRoom = sanitizeRoomCode(room);
+      state.roomCode = cleanRoom;
+      saveRoomCodeToLocal(cleanRoom);
+      document.getElementById("headerRoomCode").textContent = cleanRoom;
+      document.getElementById("roomCodeInput").value = cleanRoom;
+
+      // Load local cache first for immediate display across reloads
+      hydrateFromLocalCache(cleanRoom);
+
+      if (!db || !state.user) {
+        setConnectionStatus("connecting", "กำลังยืนยันตัวตนออนไลน์...");
+        return;
+      }
+
+      setConnectionStatus("connecting", `กำลังซิงค์ห้อง ${cleanRoom}...`);
+
+      // Listen to daily quota settings
+      state.unsubscribeQuotas = onSnapshot(
+        getQuotaDocRef(cleanRoom),
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data() || {};
+            state.quotas = {
+              in_hours: Math.max(0, Number(data.in_hours ?? DEFAULT_QUOTAS.in_hours)),
+              after_hours: Math.max(0, Number(data.after_hours ?? DEFAULT_QUOTAS.after_hours)),
+              training: Math.max(0, Number(data.training ?? DEFAULT_QUOTAS.training))
+            };
+          } else {
+            // Initialize default quota doc in Firestore if not present yet
+            setDoc(getQuotaDocRef(cleanRoom), { ...DEFAULT_QUOTAS }, { merge: true }).catch(() => {});
+            state.quotas = { ...DEFAULT_QUOTAS };
+          }
+          saveCacheToLocal(cleanRoom, state.appointments, state.quotas);
+          state.cloudReady = true;
+          setConnectionStatus("online", `ซิงค์ออนไลน์แล้ว (${cleanRoom})`);
+          renderAll();
+        },
+        (err) => {
+          console.error("Quota snapshot error:", err);
+          setConnectionStatus("offline", "ออฟไลน์รอซิงค์ (ใช้ข้อมูลในเครื่องชั่วคราว)");
+        }
+      );
+
+      // Listen to appointments in room
+      state.unsubscribeAppts = onSnapshot(
+        getAppointmentsCollectionRef(cleanRoom),
+        (snapshot) => {
+          const list = [];
+          snapshot.forEach((docSnap) => {
+            const item = docSnap.data() || {};
+            list.push({
+              id: docSnap.id,
+              patientName: item.patientName || "",
+              patientPhone: item.patientPhone || "",
+              dateStr: item.dateStr || "",
+              timeStr: item.timeStr || "",
+              type: TYPE_META[item.type] ? item.type : "in_hours",
+              note: item.note || "",
+              createdAt: Number(item.createdAt || 0)
+            });
+          });
+
+          // Sort by time then creation order
+          list.sort((a, b) => {
+            if (a.timeStr && b.timeStr && a.timeStr !== b.timeStr) {
+              return a.timeStr.localeCompare(b.timeStr);
+            }
+            if (a.timeStr && !b.timeStr) return -1;
+            if (!a.timeStr && b.timeStr) return 1;
+            return a.createdAt - b.createdAt;
+          });
+
+          state.appointments = list;
+          saveCacheToLocal(cleanRoom, state.appointments, state.quotas);
+          state.cloudReady = true;
+          setConnectionStatus("online", `ซิงค์ออนไลน์แล้ว (${cleanRoom})`);
+          renderAll();
+        },
+        (err) => {
+          console.error("Appointments snapshot error:", err);
+          setConnectionStatus("offline", "ออฟไลน์รอซิงค์ (ใช้ข้อมูลในเครื่องชั่วคราว)");
+        }
+      );
+    }
+
+    async function initFirebaseAndAuth() {
+      try {
+        if (typeof __firebase_config === "undefined" || !__firebase_config) {
+          setConnectionStatus("offline", "ไม่พบค่าฐานข้อมูลออนไลน์ (บันทึกในเครื่อง)");
+          hydrateFromLocalCache(state.roomCode);
+          return;
+        }
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        onAuthStateChanged(auth, (currentUser) => {
+          state.user = currentUser;
+          updateAccountHeaderUI(currentUser);
+          if (currentUser) {
+            subscribeToRoom(state.roomCode);
+          }
+        });
+
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (error) {
+        console.error("Firebase init/auth error:", error);
+        setConnectionStatus("offline", "ออฟไลน์รอซิงค์ (ใช้ข้อมูลในเครื่อง)");
+        hydrateFromLocalCache(state.roomCode);
+      }
+    }
+
+    function updateAccountHeaderUI(user) {
+      const labelEl = document.getElementById("headerAccountLabel");
+      const signedOutBox = document.getElementById("authSignedOutBox");
+      const signedInBox = document.getElementById("authSignedInBox");
+      const emailText = document.getElementById("signedInEmailText");
+
+      if (user && !user.isAnonymous && user.email) {
+        labelEl.textContent = `บัญชี: ${user.email}`;
+        signedOutBox.classList.add("hidden");
+        signedInBox.classList.remove("hidden");
+        signedInBox.classList.add("flex");
+        emailText.textContent = user.email;
+      } else {
+        labelEl.textContent = "โหมดห้องร่วมออนไลน์";
+        signedOutBox.classList.remove("hidden");
+        signedInBox.classList.add("hidden");
+        signedInBox.classList.remove("flex");
+        emailText.textContent = "";
+      }
+    }
+
+    // =========================================================================
+    // Quota Calculation & Validation Helpers
+    // =========================================================================
+    function getCountsForDate(dateStr, excludeId = null) {
+      const counts = {
+        in_hours: 0,
+        after_hours: 0,
+        training: 0
+      };
+      for (const appt of state.appointments) {
+        if (appt.dateStr !== dateStr) continue;
+        if (excludeId && appt.id === excludeId) continue;
+        if (counts[appt.type] !== undefined) {
+          counts[appt.type] += 1;
+        }
+      }
+      return counts;
+    }
+
+    function checkQuotaAvailable(dateStr, type, excludeId = null) {
+      const counts = getCountsForDate(dateStr, excludeId);
+      const limit = Number(state.quotas[type] ?? DEFAULT_QUOTAS[type] ?? 0);
+      const current = counts[type] || 0;
+      return {
+        allowed: current < limit,
+        current,
+        limit,
+        remaining: Math.max(0, limit - current)
+      };
+    }
+
+    // =========================================================================
+    // Rendering Functions
+    // =========================================================================
+    function renderAll() {
+      renderQuotaLegend();
+      renderCalendar();
+      renderSelectedDayPanel();
+    }
+
+    function renderQuotaLegend() {
+      document.getElementById("legendInHours").textContent = state.quotas.in_hours;
+      document.getElementById("legendAfterHours").textContent = state.quotas.after_hours;
+      document.getElementById("legendTraining").textContent = state.quotas.training;
+    }
+
+    function renderCalendar() {
+      const monthTitle = document.getElementById("monthTitle");
+      const grid = document.getElementById("calendarGrid");
+
+      const year = state.viewYear;
+      const month = state.viewMonth;
+      monthTitle.textContent = `${THAI_MONTHS[month]} ${year + 543}`;
+
+      const firstDayOfMonth = new Date(year, month, 1);
+      const startWeekday = firstDayOfMonth.getDay(); // 0 = Sun
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const prevMonthDays = new Date(year, month, 0).getDate();
+
+      const todayKey = formatDateKey(new Date());
+      const cells = [];
+
+      // Leading days from previous month
+      for (let i = startWeekday - 1; i >= 0; i--) {
+        const dayNum = prevMonthDays - i;
+        const prevDate = new Date(year, month - 1, dayNum);
+        cells.push({
+          dateStr: formatDateKey(prevDate),
+          dayNum,
+          inCurrentMonth: false
+        });
+      }
+
+      // Current month days
+      for (let d = 1; d <= daysInMonth; d++) {
+        const curDate = new Date(year, month, d);
+        cells.push({
+          dateStr: formatDateKey(curDate),
+          dayNum: d,
+          inCurrentMonth: true
+        });
+      }
+
+      // Trailing days to complete full weeks
+      const remainder = cells.length % 7;
+      if (remainder !== 0) {
+        const needed = 7 - remainder;
+        for (let n = 1; n <= needed; n++) {
+          const nextDate = new Date(year, month + 1, n);
+          cells.push({
+            dateStr: formatDateKey(nextDate),
+            dayNum: n,
+            inCurrentMonth: false
+          });
+        }
+      }
+
+      grid.innerHTML = cells
+        .map((cell) => {
+          const counts = getCountsForDate(cell.dateStr);
+          const total = counts.in_hours + counts.after_hours + counts.training;
+          const isSelected = cell.dateStr === state.selectedDateStr;
+          const isToday = cell.dateStr === todayKey;
+
+          const dayTextColor = !cell.inCurrentMonth
+            ? "text-slate-300"
+            : isToday
+            ? "bg-sky-600 text-white w-6 h-6 rounded-full flex items-center justify-center font-bold"
+            : "text-slate-800 font-semibold";
+
+          return `
+            <button
+              type="button"
+              data-date="${cell.dateStr}"
+              class="calendar-cell w-full text-left p-1.5 sm:p-2 flex flex-col justify-between cursor-pointer ${
+                isSelected ? "selected" : ""
+              } ${isToday ? "today-cell" : ""} ${!cell.inCurrentMonth ? "bg-slate-50/60" : ""}"
+            >
+              <div class="flex items-center justify-between w-full">
+                <span class="text-xs sm:text-sm ${dayTextColor}">${cell.dayNum}</span>
+                ${
+                  total > 0
+                    ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">${total} นัด</span>`
+                    : ""
+                }
+              </div>
+
+              <div class="mt-1.5 space-y-1 w-full">
+                <div class="flex items-center justify-between text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800">
+                  <span class="truncate">ในเวลา</span>
+                  <span class="font-bold ml-1">${counts.in_hours}/${state.quotas.in_hours}</span>
+                </div>
+                <div class="flex items-center justify-between text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">
+                  <span class="truncate">นอกเวลา</span>
+                  <span class="font-bold ml-1">${counts.after_hours}/${state.quotas.after_hours}</span>
+                </div>
+                <div class="flex items-center justify-between text-[10px] sm:text-[11px] px-1.5 py-0.5 rounded bg-violet-50 text-violet-800">
+                  <span class="truncate">ฝึก</span>
+                  <span class="font-bold ml-1">${counts.training}/${state.quotas.training}</span>
+                </div>
+              </div>
+            </button>
+          `;
+        })
+        .join("");
+
+      grid.querySelectorAll(".calendar-cell").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const pickedDate = btn.getAttribute("data-date");
+          if (!pickedDate) return;
+          state.selectedDateStr = pickedDate;
+          const d = parseDateKey(pickedDate);
+          state.viewYear = d.getFullYear();
+          state.viewMonth = d.getMonth();
+          renderAll();
+        });
+      });
+    }
+
+    function renderSelectedDayPanel() {
+      const dateStr = state.selectedDateStr;
+      document.getElementById("selectedDateHeading").textContent = formatThaiFullDate(dateStr);
+
+      const counts = getCountsForDate(dateStr);
+      const totalAll = counts.in_hours + counts.after_hours + counts.training;
+      document.getElementById("selectedDateSummary").textContent =
+        `รวมทั้งหมด ${totalAll} รายการ • ในเวลา ${counts.in_hours} | นอกเวลา ${counts.after_hours} | คนไข้ฝึก ${counts.training}`;
+
+      // Update quota bars
+      updateQuotaProgressCard("InHours", counts.in_hours, state.quotas.in_hours);
+      updateQuotaProgressCard("AfterHours", counts.after_hours, state.quotas.after_hours);
+      updateQuotaProgressCard("Training", counts.training, state.quotas.training);
+
+      // Filter buttons styling
+      document.querySelectorAll(".day-filter-btn").forEach((btn) => {
+        const f = btn.getAttribute("data-filter");
+        if (f === state.dayFilter) {
+          btn.className = "day-filter-btn px-3 py-1 rounded-lg text-xs font-semibold bg-sky-600 text-white cursor-pointer";
+        } else {
+          btn.className = "day-filter-btn px-3 py-1 rounded-lg text-xs font-medium bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 cursor-pointer";
+        }
+      });
+
+      const dayAppts = state.appointments.filter((appt) => {
+        if (appt.dateStr !== dateStr) return false;
+        if (state.dayFilter !== "ALL" && appt.type !== state.dayFilter) return false;
+        return true;
+      });
+
+      const listEl = document.getElementById("dayAppointmentsList");
+      if (dayAppts.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-10 px-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60">
+            <p class="text-sm font-semibold text-slate-600">ยังไม่มีรายการนัดหมายในวันนี้</p>
+            <p class="text-xs text-slate-400 mt-1">กดปุ่ม "เพิ่มนัดวันนี้" เพื่อลงนัดคนไข้ใหม่</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = dayAppts
+        .map((appt) => {
+          const meta = TYPE_META[appt.type] || TYPE_META.in_hours;
+          return `
+            <div class="p-3.5 rounded-xl border border-slate-200 hover:border-sky-300 bg-white transition shadow-2xs">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${meta.badgeClass}">
+                      <span class="w-1.5 h-1.5 rounded-full ${meta.dotClass}"></span>
+                      ${meta.label}
+                    </span>
+                    ${
+                      appt.timeStr
+                        ? `<span class="text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">เวลา ${escapeHtml(appt.timeStr)} น.</span>`
+                        : ""
+                    }
+                  </div>
+                  <h4 class="text-sm sm:text-base font-bold text-slate-900 mt-1.5 break-words">
+                    ${escapeHtml(appt.patientName)}
+                  </h4>
+                  ${
+                    appt.patientPhone
+                      ? `<p class="text-xs text-slate-600 mt-0.5">โทร: <span class="font-medium">${escapeHtml(appt.patientPhone)}</span></p>`
+                      : `<p class="text-xs text-slate-400 mt-0.5">ไม่ได้ระบุเบอร์โทร</p>`
+                  }
+                  ${
+                    appt.note
+                      ? `<p class="text-xs text-slate-600 mt-1.5 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100 break-words">${escapeHtml(appt.note)}</p>`
+                      : ""
+                  }
+                </div>
+
+                <div class="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    data-edit-id="${escapeHtml(appt.id)}"
+                    class="btn-edit-appt p-2 rounded-lg text-slate-500 hover:text-sky-700 hover:bg-sky-50 transition cursor-pointer"
+                    title="แก้ไขนัดหมาย"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    data-delete-id="${escapeHtml(appt.id)}"
+                    class="btn-delete-appt p-2 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+                    title="ลบนัดหมาย"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      listEl.querySelectorAll(".btn-edit-appt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-edit-id");
+          const target = state.appointments.find((a) => a.id === id);
+          if (target) openAppointmentModal(target);
+        });
+      });
+
+      listEl.querySelectorAll(".btn-delete-appt").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-delete-id");
+          if (id) await handleDeleteAppointment(id);
+        });
+      });
+    }
+
+    function updateQuotaProgressCard(suffix, current, limit) {
+      const textEl = document.getElementById(`quotaText${suffix}`);
+      const barEl = document.getElementById(`quotaBar${suffix}`);
+      const remainEl = document.getElementById(`quotaRemain${suffix}`);
+
+      textEl.textContent = `${current} / ${limit}`;
+      const safeLimit = Math.max(1, limit);
+      const pct = Math.min(100, Math.round((current / safeLimit) * 100));
+      barEl.style.width = `${pct}%`;
+
+      const remaining = Math.max(0, limit - current);
+      if (limit === 0) {
+        remainEl.textContent = "ปิดรับโควตา (0)";
+        remainEl.className = "text-[11px] font-semibold text-rose-600 mt-1.5";
+      } else if (remaining === 0) {
+        remainEl.textContent = "โควตาเต็มแล้ว";
+        remainEl.className = "text-[11px] font-semibold text-rose-600 mt-1.5";
+      } else {
+        remainEl.textContent = `เหลืออีก ${remaining} คน`;
+        remainEl.className = "text-[11px] text-slate-500 mt-1.5";
+      }
+    }
+
+    // =========================================================================
+    // Modal & Form Handlers
+    // =========================================================================
+    function openModal(modalId) {
+      const el = document.getElementById(modalId);
+      el.classList.remove("hidden");
+      el.classList.add("flex");
+    }
+
+    function closeModal(modalId) {
+      const el = document.getElementById(modalId);
+      el.classList.add("hidden");
+      el.classList.remove("flex");
+    }
+
+    function refreshModalQuotaHints(dateStr, editingId = null) {
+      const inQ = checkQuotaAvailable(dateStr, "in_hours", editingId);
+      const afterQ = checkQuotaAvailable(dateStr, "after_hours", editingId);
+      const trainQ = checkQuotaAvailable(dateStr, "training", editingId);
+
+      document.getElementById("typeHintInHours").textContent = `เหลือ ${inQ.remaining} / ${inQ.limit}`;
+      document.getElementById("typeHintAfterHours").textContent = `เหลือ ${afterQ.remaining} / ${afterQ.limit}`;
+      document.getElementById("typeHintTraining").textContent = `เหลือ ${trainQ.remaining} / ${trainQ.limit}`;
+
+      const selectedType = getSelectedAppointmentType();
+      const chosenCheck = checkQuotaAvailable(dateStr, selectedType, editingId);
+      const alertBox = document.getElementById("modalQuotaAlert");
+
+      if (!chosenCheck.allowed) {
+        const label = TYPE_META[selectedType]?.label || "";
+        alertBox.textContent = `โควตา${label}ของวันที่ ${dateStr} เต็มแล้ว (${chosenCheck.current}/${chosenCheck.limit} คน) ไม่สามารถเพิ่มเกินโควตาได้`;
+        alertBox.classList.remove("hidden");
+      } else {
+        alertBox.classList.add("hidden");
+        alertBox.textContent = "";
+      }
+    }
+
+    function getSelectedAppointmentType() {
+      const checked = document.querySelector('input[name="appointmentType"]:checked');
+      return checked ? checked.value : "in_hours";
+    }
+
+    function openAppointmentModal(existingAppt = null) {
+      const titleEl = document.getElementById("appointmentModalTitle");
+      const idInput = document.getElementById("editingAppointmentId");
+      const nameInput = document.getElementById("patientName");
+      const phoneInput = document.getElementById("patientPhone");
+      const dateInput = document.getElementById("appointmentDate");
+      const timeInput = document.getElementById("appointmentTime");
+      const noteInput = document.getElementById("appointmentNote");
+
+      if (existingAppt) {
+        titleEl.textContent = "แก้ไขรายการนัดหมาย";
+        idInput.value = existingAppt.id;
+        nameInput.value = existingAppt.patientName || "";
+        phoneInput.value = existingAppt.patientPhone || "";
+        dateInput.value = existingAppt.dateStr || state.selectedDateStr;
+        timeInput.value = existingAppt.timeStr || "";
+        noteInput.value = existingAppt.note || "";
+        const radio = document.querySelector(`input[name="appointmentType"][value="${existingAppt.type}"]`);
+        if (radio) radio.checked = true;
+      } else {
+        titleEl.textContent = "ลงนัดคนไข้ใหม่";
+        idInput.value = "";
+        nameInput.value = "";
+        phoneInput.value = "";
+        dateInput.value = state.selectedDateStr;
+        timeInput.value = "";
+        noteInput.value = "";
+        const firstRadio = document.querySelector('input[name="appointmentType"][value="in_hours"]');
+        if (firstRadio) firstRadio.checked = true;
+      }
+
+      refreshModalQuotaHints(dateInput.value, idInput.value || null);
+      openModal("appointmentModal");
+      setTimeout(() => nameInput.focus(), 50);
+    }
+
+    async function handleSaveAppointment(e) {
+      e.preventDefault();
+
+      const editingId = document.getElementById("editingAppointmentId").value || null;
+      const patientName = document.getElementById("patientName").value.trim();
+      const patientPhone = document.getElementById("patientPhone").value.trim();
+      const dateStr = document.getElementById("appointmentDate").value;
+      const timeStr = document.getElementById("appointmentTime").value;
+      const type = getSelectedAppointmentType();
+      const note = document.getElementById("appointmentNote").value.trim();
+
+      if (!patientName) {
+        showToast("กรุณากรอกชื่อคนไข้", "error");
+        document.getElementById("patientName").focus();
+        return;
+      }
+
+      if (!dateStr) {
+        showToast("กรุณาเลือกวันที่นัด", "error");
+        return;
+      }
+
+      const quotaCheck = checkQuotaAvailable(dateStr, type, editingId);
+      if (!quotaCheck.allowed) {
+        const label = TYPE_META[type]?.label || "";
+        refreshModalQuotaHints(dateStr, editingId);
+        showToast(`โควตา${label}ของวันที่เลือกเต็มแล้ว (${quotaCheck.current}/${quotaCheck.limit})`, "error");
+        return;
+      }
+
+      const apptId = editingId || `appt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const existingItem = editingId ? state.appointments.find((a) => a.id === editingId) : null;
+
+      const payload = {
+        id: apptId,
+        patientName,
+        patientPhone,
+        dateStr,
+        timeStr,
+        type,
+        note,
+        createdAt: existingItem?.createdAt || Date.now(),
+        updatedAt: Date.now()
+      };
+
+      // Optimistically update local state & cache immediately
+      const nextList = editingId
+        ? state.appointments.map((item) => (item.id === editingId ? payload : item))
+        : [...state.appointments, payload];
+
+      state.appointments = nextList;
+      state.selectedDateStr = dateStr;
+      const d = parseDateKey(dateStr);
+      state.viewYear = d.getFullYear();
+      state.viewMonth = d.getMonth();
+      saveCacheToLocal(state.roomCode, state.appointments, state.quotas);
+      renderAll();
+      closeModal("appointmentModal");
+
+      if (db && state.user) {
+        try {
+          await setDoc(doc(getAppointmentsCollectionRef(state.roomCode), apptId), payload);
+          showToast(editingId ? "แก้ไขนัดหมายและซิงค์ออนไลน์แล้ว" : "บันทึกรายการนัดหมายและซิงค์ออนไลน์แล้ว", "success");
+        } catch (err) {
+          console.error("Error saving appointment to Firestore:", err);
+          setConnectionStatus("offline", "ออฟไลน์รอซิงค์");
+          showToast("บันทึกในเครื่องแล้ว รอซิงค์ออนไลน์เมื่อเชื่อมต่อสำเร็จ", "warning");
+        }
+      } else {
+        showToast("บันทึกข้อมูลในเครื่องแล้ว", "info");
+      }
+    }
+
+    async function handleDeleteAppointment(id) {
+      const filtered = state.appointments.filter((a) => a.id !== id);
+      state.appointments = filtered;
+      saveCacheToLocal(state.roomCode, state.appointments, state.quotas);
+      renderAll();
+
+      if (db && state.user) {
+        try {
+          await deleteDoc(doc(getAppointmentsCollectionRef(state.roomCode), id));
+          showToast("ลบนัดหมายเรียบร้อยแล้ว", "success");
+        } catch (err) {
+          console.error("Error deleting appointment:", err);
+          setConnectionStatus("offline", "ออฟไลน์รอซิงค์");
+          showToast("ลบในเครื่องแล้ว รอซิงค์ออนไลน์", "warning");
+        }
+      } else {
+        showToast("ลบนัดหมายในเครื่องแล้ว", "info");
+      }
+    }
+
+    function openQuotaModal() {
+      document.getElementById("quotaLimitInHours").value = state.quotas.in_hours;
+      document.getElementById("quotaLimitAfterHours").value = state.quotas.after_hours;
+      document.getElementById("quotaLimitTraining").value = state.quotas.training;
+      openModal("quotaModal");
+    }
+
+    async function handleSaveQuotaForm(e) {
+      e.preventDefault();
+      const inVal = Math.max(0, Number(document.getElementById("quotaLimitInHours").value));
+      const afterVal = Math.max(0, Number(document.getElementById("quotaLimitAfterHours").value));
+      const trainVal = Math.max(0, Number(document.getElementById("quotaLimitTraining").value));
+
+      const nextQuotas = {
+        in_hours: Number.isFinite(inVal) ? inVal : DEFAULT_QUOTAS.in_hours,
+        after_hours: Number.isFinite(afterVal) ? afterVal : DEFAULT_QUOTAS.after_hours,
+        training: Number.isFinite(trainVal) ? trainVal : DEFAULT_QUOTAS.training
+      };
+
+      state.quotas = nextQuotas;
+      saveCacheToLocal(state.roomCode, state.appointments, state.quotas);
+      renderAll();
+      closeModal("quotaModal");
+
+      if (db && state.user) {
+        try {
+          await setDoc(getQuotaDocRef(state.roomCode), nextQuotas, { merge: true });
+          showToast("บันทึกโควตารายวันและซิงค์ออนไลน์แล้ว", "success");
+        } catch (err) {
+          console.error("Error saving quotas:", err);
+          setConnectionStatus("offline", "ออฟไลน์รอซิงค์");
+          showToast("บันทึกโควตาในเครื่องแล้ว รอซิงค์ออนไลน์", "warning");
+        }
+      } else {
+        showToast("บันทึกโควตาในเครื่องแล้ว", "info");
+      }
+    }
+
+    // =========================================================================
+    // Event Listeners Setup
+    // =========================================================================
+    function bindEvents() {
+      // Month navigation
+      document.getElementById("btnPrevMonth").addEventListener("click", () => {
+        if (state.viewMonth === 0) {
+          state.viewMonth = 11;
+          state.viewYear -= 1;
+        } else {
+          state.viewMonth -= 1;
+        }
+        renderCalendar();
+      });
+
+      document.getElementById("btnNextMonth").addEventListener("click", () => {
+        if (state.viewMonth === 11) {
+          state.viewMonth = 0;
+          state.viewYear += 1;
+        } else {
+          state.viewMonth += 1;
+        }
+        renderCalendar();
+      });
+
+      document.getElementById("btnToday").addEventListener("click", () => {
+        const now = new Date();
+        state.viewYear = now.getFullYear();
+        state.viewMonth = now.getMonth();
+        state.selectedDateStr = formatDateKey(now);
+        renderAll();
+      });
+
+      // Day filter tabs
+      document.querySelectorAll(".day-filter-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.dayFilter = btn.getAttribute("data-filter") || "ALL";
+          renderSelectedDayPanel();
+        });
+      });
+
+      // Add appointment triggers
+      document.getElementById("btnOpenAddModal").addEventListener("click", () => openAppointmentModal(null));
+      document.getElementById("btnQuickAddForSelectedDay").addEventListener("click", () => openAppointmentModal(null));
+
+      // Appointment modal controls
+      document.getElementById("btnCloseAppointmentModal").addEventListener("click", () => closeModal("appointmentModal"));
+      document.getElementById("btnCancelAppointmentModal").addEventListener("click", () => closeModal("appointmentModal"));
+      document.getElementById("appointmentForm").addEventListener("submit", handleSaveAppointment);
+
+      document.getElementById("appointmentDate").addEventListener("change", (ev) => {
+        const editingId = document.getElementById("editingAppointmentId").value || null;
+        refreshModalQuotaHints(ev.target.value, editingId);
+      });
+
+      document.querySelectorAll('input[name="appointmentType"]').forEach((radio) => {
+        radio.addEventListener("change", () => {
+          const dateVal = document.getElementById("appointmentDate").value || state.selectedDateStr;
+          const editingId = document.getElementById("editingAppointmentId").value || null;
+          refreshModalQuotaHints(dateVal, editingId);
+        });
+      });
+
+      // Quota modal controls
+      document.getElementById("btnOpenQuotaModal").addEventListener("click", openQuotaModal);
+      document.getElementById("btnCloseQuotaModal").addEventListener("click", () => closeModal("quotaModal"));
+      document.getElementById("btnCancelQuotaModal").addEventListener("click", () => closeModal("quotaModal"));
+      document.getElementById("quotaForm").addEventListener("submit", handleSaveQuotaForm);
+      document.getElementById("btnResetDefaultQuota").addEventListener("click", () => {
+        document.getElementById("quotaLimitInHours").value = DEFAULT_QUOTAS.in_hours;
+        document.getElementById("quotaLimitAfterHours").value = DEFAULT_QUOTAS.after_hours;
+        document.getElementById("quotaLimitTraining").value = DEFAULT_QUOTAS.training;
+      });
+
+      // Room & Account modal controls
+      document.getElementById("btnOpenRoomModal").addEventListener("click", () => {
+        document.getElementById("roomCodeInput").value = state.roomCode;
+        openModal("roomModal");
+      });
+      document.getElementById("btnCloseRoomModal").addEventListener("click", () => closeModal("roomModal"));
+      document.getElementById("btnDoneRoomModal").addEventListener("click", () => closeModal("roomModal"));
+
+      document.getElementById("btnApplyRoomCode").addEventListener("click", () => {
+        const nextRoom = sanitizeRoomCode(document.getElementById("roomCodeInput").value);
+        subscribeToRoom(nextRoom);
+        showToast(`สลับไปยังห้องคลินิก "${nextRoom}" แล้ว`, "success");
+      });
+
+      // Optional Email Sign-in / Register / Sign-out
+      document.getElementById("btnSignInEmail").addEventListener("click", async () => {
+        if (!auth) {
+          showToast("ระบบยืนยันตัวตนออนไลน์ยังไม่พร้อมใช้งาน", "error");
+          return;
+        }
+        const email = document.getElementById("authEmailInput").value.trim();
+        const password = document.getElementById("authPasswordInput").value;
+        if (!email || !password) {
+          showToast("กรุณากรอกอีเมลและรหัสผ่าน", "error");
+          return;
+        }
+        try {
+          await signInWithEmailAndPassword(auth, email, password);
+          showToast("เข้าสู่ระบบอีเมลสำเร็จ", "success");
+        } catch (err) {
+          console.error("Email sign in error:", err);
+          showToast("เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน", "error");
+        }
+      });
+
+      document.getElementById("btnRegisterEmail").addEventListener("click", async () => {
+        if (!auth) {
+          showToast("ระบบยืนยันตัวตนออนไลน์ยังไม่พร้อมใช้งาน", "error");
+          return;
+        }
+        const email = document.getElementById("authEmailInput").value.trim();
+        const password = document.getElementById("authPasswordInput").value;
+        if (!email || password.length < 6) {
+          showToast("กรุณากรอกอีเมลและรหัสผ่านอย่างน้อย 6 ตัวอักษร", "error");
+          return;
+        }
+        try {
+          await createUserWithEmailAndPassword(auth, email, password);
+          showToast("สมัครบัญชีอีเมลและเข้าสู่ระบบแล้ว", "success");
+        } catch (err) {
+          console.error("Email register error:", err);
+          showToast("ไม่สามารถสมัครบัญชีได้ อาจมีอีเมลนี้ในระบบแล้ว", "error");
+        }
+      });
+
+      document.getElementById("btnSignOutEmail").addEventListener("click", async () => {
+        if (!auth) return;
+        try {
+          await signOut(auth);
+          await signInAnonymously(auth);
+          showToast("ออกจากระบบอีเมลแล้ว (กลับสู่โหมดห้องร่วมออนไลน์)", "info");
+        } catch (err) {
+          console.error("Sign out error:", err);
+          showToast("เกิดข้อผิดพลาดขณะออกจากระบบ", "error");
+        }
+      });
+
+      // Hosting guide modal controls
+      document.getElementById("btnOpenHostGuideModal").addEventListener("click", () => openModal("hostGuideModal"));
+      document.getElementById("btnBannerHostGuide").addEventListener("click", () => openModal("hostGuideModal"));
+      document.getElementById("btnCloseHostGuideModal").addEventListener("click", () => closeModal("hostGuideModal"));
+      document.getElementById("btnCloseHostGuideFooter").addEventListener("click", () => closeModal("hostGuideModal"));
+
+      // Close modals when clicking outside content
+      ["appointmentModal", "quotaModal", "roomModal", "hostGuideModal"].forEach((id) => {
+        const modalEl = document.getElementById(id);
+        modalEl.addEventListener("click", (e) => {
+          if (e.target === modalEl) closeModal(id);
+        });
+      });
+
+      // Keyboard Escape to close modals
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          ["appointmentModal", "quotaModal", "roomModal", "hostGuideModal"].forEach(closeModal);
+        }
+      });
+    }
+
+    // =========================================================================
+    // Boot
+    // =========================================================================
+    bindEvents();
+    hydrateFromLocalCache(state.roomCode);
+    initFirebaseAndAuth();
+  </script>
+</body>
+</html>
